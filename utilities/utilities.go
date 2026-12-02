@@ -15,7 +15,6 @@ import (
 	"strings"
 	"syscall"
 
-
 	"github.com/gin-gonic/gin"
 	"github.com/kardianos/osext"
 )
