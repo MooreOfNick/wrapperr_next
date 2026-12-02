@@ -117,24 +117,6 @@ function loadAdminPage() {
     html += '</div>';
 
     html += '<div class="form-group">';
-    html += '<label for="basic_auth" title="Whether the admin can login in using the HTTP Basic standard.">Use Basic Auth:<br>';
-    html += '<input type="checkbox" class="form-control" id="basic_auth" ';
-    if(basic_auth) {
-        html += 'checked="' + basic_auth + '" ';
-    }
-    html += '/><br>';
-    html += '</div>';
-
-    html += '<div class="form-group">';
-    html += '<label for="plex_auth" title="Whether users can unwrap stats using any given Plex username/e-mail or by signing into Plex.">Use Plex Auth:<br>';
-    html += '<input type="checkbox" class="form-control" id="plex_auth" ';
-    if(plex_auth) {
-        html += 'checked="' + plex_auth + '" ';
-    }
-    html += '/><br>';
-    html += '</div>';
-
-    html += '<div class="form-group">';
     html += '<label for="winter_theme" title="Disable if you don\'t like snow :(">Winter theme:<br>';
     html += '<input type="checkbox" class="form-control" id="winter_theme" ';
     if(winter_theme) {
@@ -200,8 +182,6 @@ function set_wrapperr_settings_call() {
     wrapped_end = new Date(document.getElementById('wrapped_end').value);
     use_cache = document.getElementById('use_cache').checked;
     use_logs = document.getElementById('use_logs').checked;
-    plex_auth = document.getElementById('plex_auth').checked;
-    basic_auth = document.getElementById('basic_auth').checked;
     wrapperr_root = document.getElementById('wrapperr_root').value;
     application_name_str = document.getElementById('application_name_str').value;
     application_url_str = document.getElementById('application_url_str').value;
@@ -273,8 +253,6 @@ function set_wrapperr_settings_call() {
         "wrapperr_data" : {
             "use_cache" : use_cache,
             "use_logs" : use_logs,
-            "plex_auth" : plex_auth,
-            "basic_auth" : basic_auth,
             "wrapperr_root" : wrapperr_root,
             "create_share_links" : create_share_links,
             "timezone" : timezone,

@@ -7,7 +7,6 @@ import (
 	"log"
 	"math/big"
 	"net"
-	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -16,11 +15,8 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/aunefyren/wrapperr/models"
-
 	"github.com/gin-gonic/gin"
 	"github.com/kardianos/osext"
-	"golang.org/x/crypto/bcrypt"
 )
 
 func decodeBase64BigInt(s string) *big.Int {
@@ -38,38 +34,6 @@ func checkScopes(requiredScopes []string, providedScopes string) bool {
 		if !strings.Contains(providedScopes, value) {
 			return false
 		}
-	}
-
-	return true
-}
-
-func HashAndSalt(pwd_string string) (string, error) {
-
-	pwd := []byte(pwd_string)
-
-	// Use GenerateFromPassword to hash & salt pwd.
-	// MinCost is just an integer constant provided by the bcrypt
-	// package along with DefaultCost & MaxCost.
-	// The cost can be any value you want provided it isn't lower
-	// than the MinCost (4)
-	hash, err := bcrypt.GenerateFromPassword(pwd, bcrypt.MinCost)
-	if err != nil {
-		return "", err
-	}
-	// GenerateFromPassword returns a byte slice so we need to
-	// convert the bytes to a string and return it
-	return string(hash), nil
-}
-
-func ComparePasswords(hashedPwd string, pwd string) bool {
-	// Since we'll be getting the hashed password from the DB it
-	// will be a string so we'll need to convert it to a byte slice
-	plainPwd := []byte(pwd)
-
-	byteHash := []byte(hashedPwd)
-	err := bcrypt.CompareHashAndPassword(byteHash, plainPwd)
-	if err != nil {
-		return false
 	}
 
 	return true
@@ -168,26 +132,4 @@ func PrintASCII() {
 	fmt.Println(`|\____________\|\____________\|\____________\|\____________\|\____________\|\____________\|\____________\`)
 	fmt.Println(`\|____________|\|____________|\|____________|\|____________|\|____________|\|____________|\|____________|`)
 	fmt.Println(``)
-}
-
-func ValidateBasicAuth(context *gin.Context, adminConfig models.AdminConfig) (err error) {
-	err = nil
-
-	username, password, okay := context.Request.BasicAuth()
-	if !okay {
-		context.Writer.Header().Add("WWW-Authenticate", `Basic realm="Give username and password"`)
-		context.JSON(http.StatusUnauthorized, gin.H{"error": "No basic auth present."})
-		context.Abort()
-		return
-	}
-
-	// Hash new password
-	passwordValidity := ComparePasswords(adminConfig.AdminPassword, password)
-
-	// Validate admin username and password
-	if !passwordValidity || adminConfig.AdminUsername != username {
-		return errors.New("Invalid username or password.")
-	}
-
-	return
 }

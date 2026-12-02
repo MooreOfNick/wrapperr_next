@@ -61,6 +61,15 @@ function loadAdminPage() {
     html += '</div>';
 
     html += '<div class="form-group">';
+    html += '<label for="enable_theme_music" title="Play theme songs, soundtracks and track previews during the wrapped story. Music is looked up from Plex\'s TV theme library and iTunes previews by the Wrapperr server, cached locally, and served to viewers.">Enable theme music:<br>';
+    html += '<input type="checkbox" class="form-control" id="enable_theme_music" ';
+    if(enable_theme_music) {
+        html += 'checked="' + enable_theme_music + '" ';
+    }
+    html += '/><br>';
+    html += '</div>';
+
+    html += '<div class="form-group">';
     html += '<label for="poster_cache_max_age_days" title="Maximum age in days before posters are re-downloaded. Default: 30 days.">Poster Cache Age (days):<br>';
     html += '<input type="number" class="form-control" id="poster_cache_max_age_days" value="' + poster_cache_max_age_days + '" min="1" max="365" autocomplete="off" placeholder="30" required /><br>';
     html += '</div>';
@@ -1059,6 +1068,7 @@ function set_wrapperr_customization_call() {
     stats_top_list_length = parseInt(document.getElementById("stats_top_list_length").value);
     enable_posters = document.getElementById('enable_posters').checked;
     poster_cache_max_age_days = parseInt(document.getElementById("poster_cache_max_age_days").value) || 30;
+    enable_theme_music = document.getElementById('enable_theme_music').checked;
     obfuscate_other_users = document.getElementById('obfuscate_other_users').value;
 
     get_user_movie_stats = document.getElementById('get_user_movie_stats').checked;
@@ -1197,6 +1207,7 @@ function set_wrapperr_customization_call() {
             "stats_top_list_length" : stats_top_list_length,
             "enable_posters" : enable_posters,
             "poster_cache_max_age_days" : poster_cache_max_age_days,
+            "enable_theme_music" : enable_theme_music,
             "obfuscate_other_users": obfuscate_other_users,
             "get_user_movie_stats" : get_user_movie_stats,
             "get_user_movie_stats_title" : get_user_movie_stats_title,

@@ -156,10 +156,11 @@ func initRouter(config models.WrapperrConfig) *gin.Engine {
 			open.POST("/login/plex-auth", routes.ApiLoginPlexAuth)
 			open.GET("/get/poster/:serverHash/:filename", routes.ApiGetPoster)
 			open.POST("/download/poster", routes.ApiDownloadPoster)
+			open.GET("/get/theme", routes.ApiGetTheme)
+			open.GET("/get/theme-audio/:filename", routes.ApiGetThemeAudio)
 
 			// admin pages
-			open.POST("/login/admin", routes.ApiLogInAdmin)
-			open.POST("/create/admin", routes.ApiCreateAdmin)
+			open.POST("/login/plex-admin", routes.ApiLoginPlexAdmin)
 		}
 
 		// Can be user auth based on config
@@ -185,10 +186,6 @@ func initRouter(config models.WrapperrConfig) *gin.Engine {
 			admin.POST("/get/tautulli-connection", routes.ApiGetTautulliConncection)
 			admin.POST("/get/config", routes.ApiGetConfig)
 			admin.POST("/set/config", routes.ApiSetConfig)
-			admin.POST("/update/admin", routes.ApiUpdateAdmin)
-			admin.POST("/mfa/enroll", routes.ApiEnrollMFA)
-			admin.POST("/mfa/activate", routes.ApiActivateMFA)
-			admin.POST("/mfa/disable", routes.ApiDisableMFA)
 			admin.POST("/get/log", routes.ApiGetLog)
 			admin.POST("/get/timezones", routes.ApiGetTimezones)
 			admin.POST("/get/cache-statistics", routes.ApiWrapperCacheStatistics)
@@ -312,8 +309,9 @@ func parseFlags(configFile models.WrapperrConfig) (models.WrapperrConfig, error)
 	var applicationURL = flag.String("applicationurl", configFile.ApplicationURL, "The external URL Wrapperr is reachable at.")
 	var wrapperrRoot = flag.String("wrapperrroot", configFile.WrapperrRoot, "The sub-path Wrapperr is served from (reverse proxy root).")
 	var createShareLink = flag.String("createsharelink", boolToFlagString(configFile.CreateShareLinks), "If users can generate shareable links.")
-	var plexAuth = flag.String("plexauth", boolToFlagString(configFile.PlexAuth), "If users must log in with Plex Auth.")
-	var basicAuth = flag.String("basicauth", boolToFlagString(configFile.BasicAuth), "If admin routes require HTTP Basic auth.")
+	// Accepted but ignored: sign-in is always through Plex now.
+	flag.String("plexauth", "true", "Deprecated and ignored. Users always sign in with Plex.")
+	flag.String("basicauth", "false", "Deprecated and ignored. The admin signs in with Plex.")
 	var useCache = flag.String("usecache", boolToFlagString(configFile.UseCache), "If Tautulli data is cached to disk.")
 	var useLogs = flag.String("uselogs", boolToFlagString(configFile.UseLogs), "If logs are written to file and stdout.")
 	var winterTheme = flag.String("wintertheme", boolToFlagString(configFile.WinterTheme), "If the winter theme is enabled.")
@@ -347,11 +345,8 @@ func parseFlags(configFile models.WrapperrConfig) (models.WrapperrConfig, error)
 	if provided["createsharelink"] {
 		configFile.CreateShareLinks = strings.EqualFold(*createShareLink, "true")
 	}
-	if provided["plexauth"] {
-		configFile.PlexAuth = strings.EqualFold(*plexAuth, "true")
-	}
-	if provided["basicauth"] {
-		configFile.BasicAuth = strings.EqualFold(*basicAuth, "true")
+	if provided["plexauth"] || provided["basicauth"] {
+		log.Println("The plexauth and basicauth options are ignored: users and the admin always sign in with Plex.")
 	}
 	if provided["usecache"] {
 		configFile.UseCache = strings.EqualFold(*useCache, "true")

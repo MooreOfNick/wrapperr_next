@@ -222,7 +222,7 @@ func migrateV3_2_0toV3_3_0(data []byte) ([]byte, error) {
 func GetConfigState() (bool, error) {
 
 	// Check if an admin is configured. Wrapperr must be claimed by an admin to function.
-	admin, _, err := GetAdminState()
+	admin, err := GetAdminState()
 	if err != nil {
 		log.Println("Get config state threw error trying to validate admin state.")
 		return false, err
@@ -402,6 +402,7 @@ func CreateConfigFile() error {
 	config.WrappedDynamicDays = 0
 	config.WrapperrCustomize.StatsTopListLength = 10
 	config.WrapperrCustomize.ObfuscateOtherUsers = "obfuscate"
+	config.WrapperrCustomize.EnableThemeMusic = true
 	config.WrapperrCustomize.StatsOrderByDuration = true
 	config.WrapperrCustomize.StatsOrderByPlays = true
 	config.WrapperrCustomize.GetUserMovieStats = true
@@ -527,6 +528,22 @@ func loadConfigFromDisk() (config models.WrapperrConfig, err error) {
 		log.Println("Get config file threw error trying to parse the template file. Error: " + err.Error())
 		return config, errors.New("Get config file threw error trying to parse the template file.")
 	}
+
+	// Theme music was added after many configs were written. A config that has
+	// never stored the option gets the default (on) instead of Go's false.
+	var rawCustomize struct {
+		WrapperrCustomize map[string]json.RawMessage `json:"wrapperr_customize"`
+	}
+	if json.Unmarshal(file, &rawCustomize) == nil {
+		if _, ok := rawCustomize.WrapperrCustomize["enable_theme_music"]; !ok {
+			config.WrapperrCustomize.EnableThemeMusic = config_default.WrapperrCustomize.EnableThemeMusic
+		}
+	}
+
+	// Users always sign in with Plex, and admin access is granted through Plex
+	// sign-in by the server owner. The older options are no longer honoured.
+	config.PlexAuth = true
+	config.BasicAuth = false
 
 	// Update the Wrapperr version the config file is created for
 	if config.WrapperrVersion != wrapperr_version_parameter {

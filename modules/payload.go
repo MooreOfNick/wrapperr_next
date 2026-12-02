@@ -10,7 +10,7 @@ import (
 )
 
 // NewPayload creates a new token payload with a specific username and duration
-func NewPayload(username string, admin bool, authtoken string, duration time.Time) (payload models.Payload, err error) {
+func NewPayload(username string, admin bool, authtoken string, plexID int, duration time.Time) (payload models.Payload, err error) {
 	payload = models.Payload{}
 	err = nil
 
@@ -24,6 +24,7 @@ func NewPayload(username string, admin bool, authtoken string, duration time.Tim
 		Username:  username,
 		Admin:     admin,
 		AuthToken: authtoken,
+		PlexID:    plexID,
 		RegisteredClaims: jwt.RegisteredClaims{
 			ExpiresAt: jwt.NewNumericDate(duration),
 			NotBefore: jwt.NewNumericDate(time.Now()),
