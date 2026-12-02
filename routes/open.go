@@ -15,7 +15,6 @@ import (
 	"github.com/aunefyren/wrapperr/models"
 	"github.com/aunefyren/wrapperr/modules"
 	"github.com/aunefyren/wrapperr/utilities"
-	"github.com/pquerna/otp/totp"
 
 	"github.com/gin-gonic/gin"
 )
@@ -68,7 +67,6 @@ func ApiGetWrapperrVersion(context *gin.Context) {
 		Message:                      "Retrieved Wrapperr version.",
 		Error:                        false,
 		WrapperrRoot:                 config.WrapperrRoot,
-		BasicAuth:                    config.BasicAuth,
 	}
 
 	ipString := utilities.GetOriginIPString(context)
@@ -80,7 +78,7 @@ func ApiGetWrapperrVersion(context *gin.Context) {
 
 // API route which returns if whether or not a Wrapperr admin is configured.
 func ApiGetAdminState(context *gin.Context) {
-	admin, mfaBool, err := files.GetAdminState()
+	admin, err := files.GetAdminState()
 	if err != nil {
 		log.Println("Failed to load admin state. Error: " + err.Error())
 		context.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load admin state."})
@@ -91,7 +89,7 @@ func ApiGetAdminState(context *gin.Context) {
 	ipString := utilities.GetOriginIPString(context)
 	log.Println("Retrieved Wrapperr admin state." + ipString)
 
-	context.JSON(http.StatusOK, gin.H{"message": "Retrieved Wrapperr version.", "error": false, "data": admin, "mfa": mfaBool})
+	context.JSON(http.StatusOK, gin.H{"message": "Retrieved Wrapperr version.", "error": false, "data": admin})
 	return
 }
 
@@ -119,71 +117,6 @@ func ApiGetFunctions(context *gin.Context) {
 	return
 }
 
-// API route used to create the admin account and claim the Wrapperr server
-func ApiCreateAdmin(context *gin.Context) {
-	admin, _, err := files.GetAdminState()
-	if err != nil {
-		log.Println("Failed to load admin state. Error: " + err.Error())
-		context.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load admin state."})
-		context.Abort()
-		return
-	}
-
-	if admin {
-		log.Println("Admin creation failed. Admin already configured.")
-		context.JSON(http.StatusBadRequest, gin.H{"error": "Admin already configured."})
-		context.Abort()
-		return
-	} else {
-		// Read payload from Post input
-		var admin_payload models.AdminConfig
-		if err := context.ShouldBindJSON(&admin_payload); err != nil {
-			log.Println("Failed to parse request. Error: " + err.Error())
-			context.JSON(http.StatusBadRequest, gin.H{"error": "Failed to parse request."})
-			context.Abort()
-			return
-		}
-
-		// Confirm username length
-		if len(admin_payload.AdminUsername) < 4 {
-			context.JSON(http.StatusBadRequest, gin.H{"error": "Admin username is too short. Four characters or more required."})
-			context.Abort()
-			return
-		}
-
-		// Confirm password length
-		if len(admin_payload.AdminPassword) < 8 {
-			context.JSON(http.StatusBadRequest, gin.H{"error": "Admin password is too short. Eight characters or more required."})
-			context.Abort()
-			return
-		}
-
-		// Hash new password
-		hash, err := utilities.HashAndSalt(admin_payload.AdminPassword)
-		if err != nil {
-			log.Println("Admin creation failed. Could not hash new password. Error: " + err.Error())
-			context.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to hash your password."})
-			context.Abort()
-			return
-		}
-		admin_payload.AdminPassword = hash
-
-		// Save new admin config
-		err = files.SaveAdminConfig(admin_payload)
-		if err != nil {
-			log.Println("Admin creation failed. Could not save configuration. Error: " + err.Error())
-			context.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to save new admin."})
-			context.Abort()
-			return
-		}
-
-		log.Println("New admin account created. Server is now claimed.")
-
-		context.JSON(http.StatusCreated, gin.H{"message": "Admin created."})
-		return
-	}
-}
-
 // API route which returns if whether or not Wrapperr is configured.
 func ApiWrapperrConfigured(context *gin.Context) {
 	configBool, err := files.GetConfigState()
@@ -197,103 +130,6 @@ func ApiWrapperrConfigured(context *gin.Context) {
 		log.Println("Retrieved Wrapperr configuration state." + ipString)
 
 		context.JSON(http.StatusOK, gin.H{"message": "Retrieved Wrapperr configuration state.", "error": false, "data": configBool})
-		return
-	}
-}
-
-// API route which trades admin login credentials for an admin JWT session token. Valid for three days.
-func ApiLogInAdmin(context *gin.Context) {
-	admin, mfaActive, err := files.GetAdminState()
-	if err != nil {
-		log.Println("Failed to load admin state. Error: " + err.Error())
-		context.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load admin state."})
-		context.Abort()
-		return
-	}
-
-	config, err := files.GetConfig()
-	if err != nil {
-		log.Println("Failed to load Wrapperr configuration. Error: " + err.Error())
-		context.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load Wrapperr configuration."})
-		context.Abort()
-		return
-	}
-	if !admin {
-		log.Println("Admin login failed. Admin is not configured.")
-		context.JSON(http.StatusBadRequest, gin.H{"error": "Admin login failed. Admin is not configured."})
-		context.Abort()
-		return
-	} else {
-		adminConfig, err := files.GetAdminConfig()
-		if err != nil {
-			log.Println("Failed to load Wrapperr admin configuration. Error: " + err.Error())
-			context.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load Wrapperr admin configuration."})
-			context.Abort()
-			return
-		}
-
-		var username string
-		var password string
-		var mfaCode string
-
-		if !config.BasicAuth {
-			// Read payload from Post input
-			var admin_payload models.AdminLoginRequest
-			if err := context.ShouldBindJSON(&admin_payload); err != nil {
-				log.Println("Failed to parse request. Error: " + err.Error())
-				context.JSON(http.StatusBadRequest, gin.H{"error": "Failed to parse request."})
-				context.Abort()
-				return
-			}
-
-			username = admin_payload.AdminUsername
-			password = admin_payload.AdminPassword
-			mfaCode = admin_payload.AdminMFACode
-
-			// Hash new password
-			passwordValidity := utilities.ComparePasswords(adminConfig.AdminPassword, password)
-
-			// Validate admin username and password
-			if !passwordValidity || adminConfig.AdminUsername != username {
-				ipString := utilities.GetOriginIPString(context)
-				log.Println("Admin login failed. Incorrect admin username or password." + ipString)
-				context.JSON(http.StatusUnauthorized, gin.H{"error": "Login failed. Username or password is incorrect."})
-				context.Abort()
-				return
-			}
-
-			if mfaActive {
-				mfaValid := totp.Validate(mfaCode, adminConfig.AdminMFASecret)
-				if !mfaValid {
-					ipString := utilities.GetOriginIPString(context)
-					log.Println("Admin login failed. Invalid MFA token." + ipString)
-					context.JSON(http.StatusUnauthorized, gin.H{"error": "MFA code required or invalid."})
-					context.Abort()
-					return
-				}
-			}
-		} else {
-			err = utilities.ValidateBasicAuth(context, adminConfig)
-			if err != nil {
-				log.Println("Validate Basic auth. Error: " + err.Error())
-				context.JSON(http.StatusBadRequest, gin.H{"error": "Failed to validate HTTP Basic. You might need to restart your browser."})
-				context.Abort()
-				return
-			}
-		}
-
-		token, err := modules.CreateToken(adminConfig.AdminUsername, true, "")
-		if err != nil {
-			log.Println("Failed to create JWT token. Error: " + err.Error())
-			context.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create JWT token."})
-			context.Abort()
-			return
-		}
-
-		ipString := utilities.GetOriginIPString(context)
-		log.Println("Created and retrieved admin login JWT Token." + ipString)
-
-		context.JSON(http.StatusOK, gin.H{"message": "Login cookie created.", "error": false, "data": token})
 		return
 	}
 }
@@ -519,7 +355,16 @@ func ApiLoginPlexAuth(context *gin.Context) {
 		return
 	}
 
-	token, err := modules.CreateToken("Plex Auth", false, plex_auth.AuthToken)
+	// Only Plex accounts with access to this Plex server may sign in.
+	plexUser, err := modules.AuthorizePlexMember(plex_auth.AuthToken, config)
+	if err != nil {
+		log.Println("Plex sign-in refused. Error: " + err.Error() + utilities.GetOriginIPString(context))
+		context.JSON(modules.PlexAccessHTTPStatus(err), gin.H{"error": err.Error()})
+		context.Abort()
+		return
+	}
+
+	token, err := modules.CreateToken(plexUser.Username, false, plex_auth.AuthToken, plexUser.ID)
 	if err != nil {
 		log.Println("Failed to create JWT token. Error: " + err.Error())
 		context.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create JWT token."})
@@ -731,4 +576,68 @@ func ApiGetThemeAudio(context *gin.Context) {
 	}
 	context.Header("Cache-Control", "public, max-age=604800")
 	context.File(path)
+}
+
+// ApiLoginPlexAdmin completes a Plex sign-in for the admin pages. Only the owner
+// of the Plex server behind Tautulli is admitted; during first-time setup (no
+// Tautulli configured yet) the first Plex account to sign in claims the pages.
+func ApiLoginPlexAdmin(context *gin.Context) {
+	config, err := files.GetConfig()
+	if err != nil {
+		log.Println("Failed to load Wrapperr configuration. Error: " + err.Error())
+		context.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load Wrapperr configuration."})
+		return
+	}
+	if config.DisableAdminPage {
+		context.JSON(http.StatusForbidden, gin.H{"error": "No access."})
+		return
+	}
+
+	adminConfig, err := files.GetAdminConfig()
+	if err != nil {
+		log.Println("Failed to load Wrapperr admin configuration. Error: " + err.Error())
+		context.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load Wrapperr admin configuration."})
+		return
+	}
+
+	var payload models.LoginPlexAuth
+	if err := context.ShouldBindJSON(&payload); err != nil || payload.ID == 0 || payload.Code == "" {
+		context.JSON(http.StatusBadRequest, gin.H{"error": "Login ID and/or Code is invalid."})
+		return
+	}
+
+	pin, err := modules.GetPlexAuthLogin(payload.ID, payload.Code, config.WrapperrVersion, config.ClientKey)
+	if err != nil || pin.AuthToken == "" {
+		context.JSON(http.StatusUnauthorized, gin.H{"error": "Plex sign-in was not completed."})
+		return
+	}
+
+	ipString := utilities.GetOriginIPString(context)
+	user, err := modules.AuthorizePlexAdmin(pin.AuthToken, config, adminConfig.AdminPlexID)
+	if err != nil {
+		log.Printf("Admin sign-in refused for Plex account '%s' (ID %d). Error: %s%s", user.Username, user.ID, err.Error(), ipString)
+		context.JSON(modules.PlexAccessHTTPStatus(err), gin.H{"error": err.Error()})
+		return
+	}
+
+	if adminConfig.AdminPlexID != user.ID || adminConfig.AdminPlexUsername != user.Username {
+		adminConfig.AdminPlexID = user.ID
+		adminConfig.AdminPlexUsername = user.Username
+		if err := files.SaveAdminConfig(adminConfig); err != nil {
+			log.Println("Failed to save admin configuration. Error: " + err.Error())
+			context.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to save admin configuration."})
+			return
+		}
+		log.Printf("Admin pages are now bound to Plex account '%s' (ID %d).%s", user.Username, user.ID, ipString)
+	}
+
+	token, err := modules.CreateToken(user.Username, true, "", user.ID)
+	if err != nil {
+		log.Println("Failed to create JWT token. Error: " + err.Error())
+		context.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create JWT token."})
+		return
+	}
+
+	log.Printf("Admin signed in with Plex account '%s'.%s", user.Username, ipString)
+	context.JSON(http.StatusOK, gin.H{"message": "Login cookie created.", "error": false, "data": token, "username": user.Username})
 }

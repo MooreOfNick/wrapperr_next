@@ -29,11 +29,10 @@ function get_wrapper_version() {
                     console.log("URL: " + api_url)
                 }
 
-                get_admin_state(result.basic_auth);
+                admin_client_key = result.client_key;
+                get_admin_state();
             } else {
-              
-                get_admin_state(false);
-
+                get_admin_state();
             }
 
         } else if(this.readyState == 4 && this.status !== 200) {
@@ -60,7 +59,7 @@ function get_wrapper_version() {
 }
 
 // Get admin configuration state
-function get_admin_state(basic_auth) {
+function get_admin_state() {
     var xhttp = new XMLHttpRequest();
     xhttp.onreadystatechange = function() {
         if (this.readyState == 4) {
@@ -76,18 +75,14 @@ function get_admin_state(basic_auth) {
                 console.log(result.error);
             } else if(!result.data) {
                 first_time = true;
-                set_password_form();
+                admin_login_menu(true);
             } else {
                 cookie = get_cookie('wrapperr-admin');
 
-                // Remember whether the admin account requires an MFA code so the
-                // login form can show the code field.
-                mfa_enabled = result.mfa;
-
                 if(cookie) {
-                    validate_cookie_admin(cookie, basic_auth);
+                    validate_cookie_admin(cookie);
                 } else {
-                    login_menu(basic_auth);
+                    admin_login_menu(false);
                 }
             }
 
@@ -100,7 +95,7 @@ function get_admin_state(basic_auth) {
 }
 
 // Validate admin login
-function validate_cookie_admin(cookie, basic_auth) {
+function validate_cookie_admin(cookie) {
     var xhttp = new XMLHttpRequest();
     xhttp.onreadystatechange = function() {
         if (this.readyState == 4) {
@@ -111,10 +106,9 @@ function validate_cookie_admin(cookie, basic_auth) {
                 console.log('Failed to parse API response. Response: ' + this.responseText)
             }
             
-            if(result.error) {
+            if(!result || result.error) {
                 set_cookie("wrapperr-admin", "", 1);
-                login_menu(basic_auth);
-                document.getElementById("password_login_form_error").innerHTML = result.error;
+                admin_login_menu(false, result ? result.error : '');
             } else {
                 get_config(get_cookie('wrapperr-admin'));
             }
@@ -152,8 +146,6 @@ function get_config(cookie) {
 
                 timezone = result.data.timezone;
                 create_share_links = result.data.create_share_links;
-                plex_auth = result.data.plex_auth;
-                basic_auth = result.data.basic_auth;
                 use_cache = result.data.use_cache;
 				use_logs = result.data.use_logs;
                 clientID = result.data.clientID;
@@ -321,7 +313,117 @@ function get_config(cookie) {
 
 function sign_out() {
     set_cookie("wrapperr-admin", "", 1);
-    window.location.href="/admin";
+    window.location.href = window.location.origin + root + "/admin";
+}
+
+// ---------------------------------------------------------------------------
+// Admin sign-in with Plex. Only the Plex account that owns the Plex server
+// behind Tautulli is accepted (during first-time setup, before Tautulli is
+// configured, the first account to sign in claims the admin pages).
+// ---------------------------------------------------------------------------
+
+var admin_client_key = '';
+var admin_plex_pin = null;
+
+function admin_login_menu(claim, message) {
+    topFunction();
+    var html = '<h2>' + (claim ? 'Set up Wrapperr' : 'Admin sign-in') + '</h2>';
+
+    html += '<div class="form-group newline"><p style="text-align:center;max-width:32em;margin:0 auto;">';
+    if(claim) {
+        html += 'Sign in with the Plex account that owns your Plex server. That account becomes the only Wrapperr admin.';
+    } else {
+        html += 'The admin pages are only available to the owner of this Plex server.';
+    }
+    html += '</p></div>';
+
+    html += '<div class="form-group newline">';
+    html += `<button type="button" class="form-control btn" id="admin_plex_login_button" onclick="admin_plex_popup();" disabled style="opacity:0.5;"><img src="${root}/assets/external-link.svg" class="btn_logo"><p2 id="admin_plex_login_text">Sign in with Plex</p2></button>`;
+    html += '</div>';
+
+    html += '<div class="form-group newline"><div id="admin_login_error" style="color:#ff6b6b;text-align:center;"></div></div>';
+
+    document.getElementById("setup").innerHTML = html;
+    if(message) {
+        document.getElementById("admin_login_error").innerText = message;
+    }
+    admin_plex_new_pin();
+}
+
+// Fetch a Plex PIN up front so the pop-up can open directly from the click
+// (browsers block pop-ups opened after an asynchronous request).
+function admin_plex_new_pin() {
+    admin_plex_pin = null;
+    var params = 'strong=true&X-Plex-Product=Wrapperr&X-Plex-Client-Identifier=' + encodeURIComponent(admin_client_key);
+    var xhttp = new XMLHttpRequest();
+    xhttp.onreadystatechange = function() {
+        if (this.readyState != 4) { return; }
+        try {
+            var result = JSON.parse(this.responseText);
+        } catch(error) {
+            document.getElementById("admin_login_error").innerText = 'Could not reach plex.tv.';
+            return;
+        }
+        if(!result.id || !result.code) {
+            document.getElementById("admin_login_error").innerText = 'Failed to start Plex sign-in.';
+            return;
+        }
+        admin_plex_pin = result;
+        var button = document.getElementById("admin_plex_login_button");
+        button.disabled = false;
+        button.style.opacity = '1';
+    };
+    xhttp.open("post", "https://plex.tv/api/v2/pins");
+    xhttp.setRequestHeader('Content-type', 'application/x-www-form-urlencoded');
+    xhttp.setRequestHeader('Accept', 'application/json');
+    xhttp.send(params);
+}
+
+function admin_plex_popup() {
+    if(!admin_plex_pin) { return; }
+    var button = document.getElementById("admin_plex_login_button");
+    button.disabled = true;
+    button.style.opacity = '0.5';
+    document.getElementById("admin_plex_login_text").innerText = 'Waiting for Plex...';
+    document.getElementById("admin_login_error").innerText = '';
+
+    var forwardUrl = window.location.origin + root + '/?close_me=true';
+    var url = 'https://app.plex.tv/auth#?clientID=' + encodeURIComponent(admin_client_key) +
+        '&code=' + encodeURIComponent(admin_plex_pin.code) +
+        '&context%5Bdevice%5D%5Bproduct%5D=Wrapperr' +
+        '&forwardUrl=' + encodeURIComponent(forwardUrl);
+
+    var popup = window.open(url, "Plex Login", "width=500,height=750,resizable,scrollbars,popup=yes");
+    if(!popup) {
+        admin_login_menu(first_time, 'Your browser blocked the Plex sign-in window. Allow pop-ups for this site and try again.');
+        return;
+    }
+
+    var timer = setInterval(function() {
+        if(popup.closed) {
+            clearInterval(timer);
+            admin_plex_finish(admin_plex_pin.id, admin_plex_pin.code);
+        }
+    }, 1000);
+}
+
+function admin_plex_finish(id, code) {
+    var xhttp = new XMLHttpRequest();
+    xhttp.onreadystatechange = function() {
+        if (this.readyState != 4) { return; }
+        var result = null;
+        try { result = JSON.parse(this.responseText); } catch(error) { /* handled below */ }
+        if(!result || result.error) {
+            admin_login_menu(first_time, result ? result.error : 'Sign-in failed.');
+            return;
+        }
+        set_cookie("wrapperr-admin", "Bearer " + result.data, 3);
+        location.reload();
+    };
+    xhttp.withCredentials = true;
+    xhttp.open("post", api_url + "login/plex-admin");
+    xhttp.setRequestHeader("Content-Type", "application/json;charset=UTF-8");
+    xhttp.send(JSON.stringify({ "id": id, "code": code }));
 }
 
 function toggle_hidden_form(div_id) {

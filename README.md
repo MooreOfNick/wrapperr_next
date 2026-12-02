@@ -30,14 +30,14 @@ Wrapperr is a website-based application for pulling Plex user statistics within 
 
 ### Features
 - Custom timeframes for statistics
-- Plex Auth for login
+- Plex sign-in only: just accounts with access to your Plex server get in
 - Supports multiple Tautulli servers
 - Friendly, dynamic presentation of statistics with nice illustrations
 - Customizable text options
 - Customizable appearance/results
 - Statistics for movies, shows & music
 - Caching of Tautulli results
-- Admin interface for configuration (with regular, HTTP Basic, and TOTP-based MFA login)
+- Admin interface for configuration, restricted to the Plex account that owns the server
 - Option to disable the admin web pages entirely
 - Admins can view the generated wrap for any user
 - "Viewing age" estimate based on the release years you watch
@@ -128,8 +128,6 @@ How it works:
 | `APPLICATION_URL` | `--applicationurl` | `application_url` | string | External URL Wrapperr is reachable at. |
 | `WRAPPERR_ROOT` | `--wrapperrroot` | `wrapperr_root` | string | Sub-path Wrapperr is served from (reverse-proxy root). |
 | `CREATE_SHARE_LINK` | `--createsharelink` | `create_share_links` | bool | Allow users to generate shareable links. |
-| `PLEX_AUTH` | `--plexauth` | `plex_auth` | bool | Require users to log in with Plex Auth. |
-| `BASIC_AUTH` | `--basicauth` | `basic_auth` | bool | Require HTTP Basic auth for admin routes. |
 | `USE_CACHE` | `--usecache` | `use_cache` | bool | Cache Tautulli data to disk. |
 | `USE_LOGS` | `--uselogs` | `use_logs` | bool | Write logs to file and stdout. |
 | `WINTER_THEME` | `--wintertheme` | `winter_theme` | bool | Enable the winter theme. |
@@ -142,20 +140,31 @@ How it works:
 Example:
 
 ```
-$ ./wrapperr --port 9090 --timezone America/New_York --plexauth true
+$ ./wrapperr --port 9090 --timezone America/New_York
 ```
 
 For Docker `run`/Compose examples (including `PUID`/`PGID` and volume mounts) see the [Docker documentation in the Wiki](https://github.com/aunefyren/wrapperr/wiki).
 
-> The original lowercase Docker variable names (`port`, `timezone`, `applicationname`, `createsharelink`, `plexauth`) are still accepted as a fallback, but the `UPPER_SNAKE_CASE` names above are preferred.
+> The original lowercase Docker variable names (`port`, `timezone`, `applicationname`, `createsharelink`) are still accepted as a fallback, but the `UPPER_SNAKE_CASE` names above are preferred.
 
-> **Note on MFA and Basic auth:** Admin MFA (TOTP) only applies to the standard username/password login. When `BASIC_AUTH` is enabled, admin authentication goes through the browser's HTTP Basic prompt, which has no field for a one-time code, so the MFA step is skipped. Don't rely on MFA as a second factor while Basic auth is enabled — pick one or the other.
+> **Sign-in is Plex-only.** The former `PLEX_AUTH` / `--plexauth` and `BASIC_AUTH` / `--basicauth` options are ignored, and admin passwords, HTTP Basic auth and admin MFA have been removed. See [Sign-in and access](#sign-in-and-access).
 
 <br>
 <br>
 
 ### Head to the website
-If Wrapperr is successfully started, it should be accessible on ```http://localhost:8282```. From there you can click on ```admin``` in the footer at the bottom, or go to ```/admin``` in the URL. From there you can configure everything about Wrapperr in the different sections of the menu. 
+If Wrapperr is successfully started, it should be accessible on ```http://localhost:8282```. From there you can click on ```admin``` in the footer at the bottom, or go to ```/admin``` in the URL, and **sign in with the Plex account that owns your Plex server**. From there you can configure everything about Wrapperr in the different sections of the menu.
+
+<br>
+<br>
+
+### Sign-in and access
+Everyone signs in with Plex. There are no Wrapperr passwords.
+
+- **Users** are let in only if their Plex account has access to the Plex server behind your Tautulli connection(s). Wrapperr asks plex.tv which servers the account can reach and compares them with your server's machine identifier (read from Tautulli). This is checked again whenever they load their wrap or manage share links (results are cached for up to 5 minutes), so removing someone from your Plex server locks them out within minutes. Users only ever see their own statistics.
+- **The admin** is the Plex account that **owns** that Plex server. During first-time setup, before Tautulli is configured, the first Plex account to sign in on `/admin` claims the admin pages; once Tautulli is configured only the server owner is accepted. If Tautulli is temporarily unreachable, the last recorded admin account can still sign in to fix the settings.
+- **Upgrading from password-based admin login:** existing admin sessions stop working. Sign in on `/admin` with your Plex owner account once, and Wrapperr records it as admin. Until then, the front page reports that Wrapperr isn't set up yet.
+- **Share links** still work for anyone who has the link, for 7 days. Turn off `Create share links` in the settings if you don't want wraps to be viewable outside your server.
 
 <br>
 <br>
@@ -169,7 +178,7 @@ It is recommended to keep ```Cache results for later use``` enabled on the ```Wr
 <br>
 
 ### Wrap away!
-Wrapperr should now be functional. Based on your settings, you can now either search with username/e-mail or log in with Plex on the front page. Continue tweaking on the admin menu to get the appearance/language you desire.
+Wrapperr should now be functional. Users sign in with Plex on the front page. Continue tweaking on the admin menu to get the appearance/language you desire.
 
 <br>
 <br>

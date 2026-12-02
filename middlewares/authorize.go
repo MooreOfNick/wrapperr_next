@@ -1,12 +1,10 @@
 package middlewares
 
 import (
-	"encoding/base64"
 	"errors"
 	"log"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/aunefyren/wrapperr/files"
 	"github.com/aunefyren/wrapperr/models"
@@ -26,7 +24,7 @@ func AuthMiddleware(admin bool) gin.HandlerFunc {
 			return
 		}
 
-		if config.DisableAdminPage {
+		if admin && config.DisableAdminPage {
 			context.JSON(http.StatusForbidden, gin.H{"error": "No access."})
 			context.Abort()
 			return
@@ -56,30 +54,15 @@ func AuthMiddleware(admin bool) gin.HandlerFunc {
 		}
 
 		if admin {
-			adminState, _, err := files.GetAdminState()
-			if err != nil {
-				log.Println("Failed to load admin state. Error: " + err.Error())
-				context.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load admin state."})
-				context.Abort()
-				return
-			}
-			if !adminState {
-				log.Println("Trying to verify admin session, but admin is not configured.")
-				context.JSON(http.StatusBadRequest, gin.H{"error": "Trying to verify admin session, but admin is not configured."})
-				context.Abort()
-				return
-			}
-			if !payload.Admin {
-				context.JSON(http.StatusUnauthorized, gin.H{"error": "Session is not an admin session."})
+			// Admin sessions come from a Plex sign-in by the server owner and are
+			// bound to that Plex account. Sessions from before Plex-only admin
+			// login (no Plex ID) or for a different account are rejected.
+			if !payload.Admin || payload.PlexID == 0 || payload.PlexID != adminConfig.AdminPlexID {
+				context.JSON(http.StatusUnauthorized, gin.H{"error": "Session is not a valid admin session. Please sign in with Plex."})
 				context.Abort()
 				return
 			}
 		} else {
-			if !config.PlexAuth {
-				context.JSON(http.StatusBadRequest, gin.H{"error": "Plex Auth is not enabled in the Wrapperr configuration."})
-				context.Abort()
-				return
-			}
 			if payload.Admin {
 				context.JSON(http.StatusUnauthorized, gin.H{"error": "Session is an admin session."})
 				context.Abort()
@@ -96,56 +79,20 @@ func AuthMiddleware(admin bool) gin.HandlerFunc {
 	}
 }
 
+// AuthGetPayloadFromAuthorization parses a "Bearer <jwt>" session header.
 func AuthGetPayloadFromAuthorization(authorizationHeader string, config models.WrapperrConfig, adminConfig models.AdminConfig) (payload models.Payload, httpStatus int, err error) {
-	httpStatus = 200
-	err = nil
-	payload = models.Payload{}
-
-	if strings.HasPrefix(strings.ToLower(authorizationHeader), "bearer") {
-		token, found := strings.CutPrefix(authorizationHeader, "Bearer ")
-		if !found {
-			return payload, http.StatusBadRequest, errors.New("'Bearer' part of header not found.")
-		}
-
-		payloadTwo, err := modules.ParseToken(token, config.PrivateKey)
-		if err != nil {
-			log.Println("Session token not accepted. Error: " + err.Error())
-			return payload, http.StatusUnauthorized, errors.New("Session token not accepted. Please relog.")
-		}
-
-		payload = *payloadTwo
-	} else if strings.HasPrefix(strings.ToLower(authorizationHeader), "basic") {
-		token, found := strings.CutPrefix(authorizationHeader, "Basic ")
-		if !found {
-			return payload, http.StatusBadRequest, errors.New("'Basic' part of header not found.")
-		}
-
-		rawDecodedtoken, err := base64.StdEncoding.DecodeString(token)
-		if err != nil {
-			return payload, http.StatusInternalServerError, errors.New("Failed to decode Base64.")
-		}
-
-		authParts := strings.Split(string(rawDecodedtoken), ":")
-		if len(authParts) < 2 {
-			log.Println("Failed to parse basic auth header. Error: " + err.Error())
-			return payload, http.StatusBadRequest, errors.New("Failed to parse basic auth header.")
-		}
-
-		err = modules.ValidateBasicAuth(authParts[0], authParts[1])
-		if err != nil {
-			log.Println("Failed to validate basic auth header. Error: " + err.Error())
-			return payload, http.StatusUnauthorized, errors.New("Failed to validate basic auth header.")
-		}
-
-		_, payloadTwo, err := modules.CreateTokenTwo(config.PrivateKey, adminConfig.AdminUsername, true, "", time.Now())
-		if err != nil {
-			log.Println("Failed to create token. Error: " + err.Error())
-			return payload, http.StatusInternalServerError, errors.New("Failed to create token.")
-		}
-
-		payload = payloadTwo
+	token, found := strings.CutPrefix(authorizationHeader, "Bearer ")
+	if !found || token == "" {
+		return payload, http.StatusUnauthorized, errors.New("Request does not contain a session token. Please sign in with Plex.")
 	}
-	return
+
+	parsed, err := modules.ParseToken(token, config.PrivateKey)
+	if err != nil {
+		log.Println("Session token not accepted. Error: " + err.Error())
+		return payload, http.StatusUnauthorized, errors.New("Session token not accepted. Please relog.")
+	}
+
+	return *parsed, http.StatusOK, nil
 }
 
 func GetUserIDFromAuthorizationHeader(authorizationHeader string) (userID uuid.UUID, err error) {

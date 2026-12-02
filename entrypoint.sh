@@ -3,8 +3,8 @@
 # Maps environment variables onto Wrapperr command-line flags.
 #
 # The preferred convention is UPPER_SNAKE_CASE (e.g. APPLICATION_NAME). The
-# original lowercase names (port, timezone, applicationname, createsharelink,
-# plexauth) are still honoured as a fallback so existing deployments keep
+# original lowercase names (port, timezone, applicationname, createsharelink)
+# are still honoured as a fallback so existing deployments keep
 # working. Only variables that are actually set are forwarded, so unset
 # variables leave the value in config.json untouched.
 
@@ -25,8 +25,6 @@ v=$(pick APPLICATION_NAME applicationname); [ -n "$v" ] && set -- "$@" --applica
 v=$(pick APPLICATION_URL applicationurl);   [ -n "$v" ] && set -- "$@" --applicationurl "$v"
 v=$(pick WRAPPERR_ROOT wrapperrroot);       [ -n "$v" ] && set -- "$@" --wrapperrroot "$v"
 v=$(pick CREATE_SHARE_LINK createsharelink);[ -n "$v" ] && set -- "$@" --createsharelink "$v"
-v=$(pick PLEX_AUTH plexauth);              [ -n "$v" ] && set -- "$@" --plexauth "$v"
-v=$(pick BASIC_AUTH basicauth);            [ -n "$v" ] && set -- "$@" --basicauth "$v"
 v=$(pick USE_CACHE usecache);              [ -n "$v" ] && set -- "$@" --usecache "$v"
 v=$(pick USE_LOGS uselogs);                [ -n "$v" ] && set -- "$@" --uselogs "$v"
 v=$(pick WINTER_THEME wintertheme);        [ -n "$v" ] && set -- "$@" --wintertheme "$v"

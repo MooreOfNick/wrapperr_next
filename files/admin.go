@@ -12,26 +12,14 @@ import (
 
 var admin_config_path, _ = filepath.Abs("./config/admin.json")
 
-// Check if the config file has been configured for usage
-func GetAdminState() (bool, bool, error) {
-	// Retrieve config object from function
+// GetAdminState reports whether a Plex account has been recorded as admin.
+func GetAdminState() (bool, error) {
 	admin_config, err := GetAdminConfig()
 	if err != nil {
 		log.Println("Admin config state retrieval threw error.")
-		return false, false, err
+		return false, err
 	}
-
-	mfaActive := false
-	if admin_config.AdminMFASecret != "" {
-		mfaActive = true
-	}
-
-	// Check if certain parameters are set. These are essential parameters the user must configure for basic functionality.
-	if admin_config.AdminUsername != "" && admin_config.AdminPassword != "" {
-		return true, mfaActive, nil
-	} else {
-		return false, mfaActive, nil
-	}
+	return admin_config.AdminPlexID != 0, nil
 }
 
 // Saves the given admin config struct as admin.json
@@ -43,7 +31,7 @@ func SaveAdminConfig(config models.AdminConfig) (err error) {
 		return err
 	}
 
-	err = os.WriteFile(admin_config_path, file, 0644)
+	err = os.WriteFile(admin_config_path, file, 0600)
 	if err != nil {
 		return err
 	}

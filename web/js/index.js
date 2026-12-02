@@ -195,7 +195,10 @@ function check_token(code, id) {
             //console.log(result);
 
             if(result.error) {
+                // e.g. the Plex account has no access to this Plex server
+                document.getElementById('results_error').innerHTML = result.error;
                 reset_button();
+                plex_login();
             } else {
                 tokenPrefix = "Bearer "
                 set_cookie("wrapperr-user", tokenPrefix+result.data, 7);
@@ -387,18 +390,12 @@ function get_wrapper_version(link_mode, hash) {
                 // Set the 'configured' option in the JS variable
                 wrapperr_configured = result.wrapperr_configured;
         
-                // Change search function to use Plex search instead
-                if(!result.plex_auth) {
-                    wrapperr_search_function(result.wrapperr_front_page_search_title);
-                }
-                
-                // If configured and using Plex Auth, call function
-                // If not configured throw error
-                if(result.plex_auth && wrapperr_configured) {
+                // Users always sign in with Plex
+                if(wrapperr_configured) {
                     cookie_login_actions();
                     plex_login();
                 } else if(!wrapperr_configured) {
-                    document.getElementById('results_error').innerHTML = "Wrapperr is not configured.";
+                    document.getElementById('results_error').innerHTML = "Wrapperr isn't set up yet. The Plex server owner needs to sign in on the Admin page first.";
                 }   
 
                 // Remove the loading screen after one second
@@ -527,51 +524,4 @@ function delete_link_user() {
     xhttp.setRequestHeader("Authorization", cookie);
     xhttp.send(cookie_data);
     return;
-}
-
-function wrapperr_search_function(searchTitle) {
-
-    var html = '';
-    
-    html += '<div class="form-group">';
-        html += `<label for="plex_identity" title="${searchTitle}">${searchTitle}</label>`;
-        html += '<input type="text" class="form-control" id="plex_identity" value="" autocomplete="on" required />';
-    html += '</div>';
-
-    html += '<div class="form-group">';
-        html += '<button class="btn btn-primary" name="search_wrapped_button" id="search_wrapped_button" style="opacity: 1;" onclick="search_wrapperr_no_auth()">';
-            html += '<img src="assets/done.svg" class="btn_logo">';
-            html += '<p2 id="search_wrapped_button_text">Unwrap</p2>';
-        html += '</button>';
-    html += '</div>';
-
-    html += '<div class="form-group" id="sign_out_div" style="display: none;">';
-        html += '<button class="btn btn-ghost" name="plex_signout_button" id="plex_signout_button" onclick="sign_out()">';
-            html += '<img src="assets/close.svg" class="btn_logo">';
-            html += '<p2 id="plex_signout_button_text">Sign Out</p2>';
-        html += '</button>';
-    html += '</div>';
-
-    document.getElementById('search_wrapped_form').innerHTML = html;
-    document.getElementById('search_wrapped_form').style.display = 'block';
-    document.getElementById('plex_login_form').style.display = 'none';
-}
-
-function search_wrapperr_no_auth(){
-
-    document.getElementById("search_wrapped_button").disabled = true;
-    document.getElementById("search_wrapped_button").style.opacity = '0.5';
-    document.getElementById('results_error').innerHTML = "";
-
-    plex_identity = document.getElementById("plex_identity").value
-
-    if(plex_identity == "") {
-        document.getElementById('results_error').innerHTML = 'You must provide a Plex username or email.';
-        document.getElementById("search_wrapped_button").disabled = false;
-        document.getElementById("search_wrapped_button").style.opacity = '1';
-        return;
-    }
-
-    get_functions();
-
 }

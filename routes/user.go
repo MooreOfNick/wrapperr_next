@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/aunefyren/wrapperr/files"
-	"github.com/aunefyren/wrapperr/middlewares"
 	"github.com/aunefyren/wrapperr/models"
 	"github.com/aunefyren/wrapperr/modules"
 	"github.com/aunefyren/wrapperr/utilities"
@@ -114,20 +113,7 @@ func ApiValidatePlexAuth(context *gin.Context) {
 		return
 	}
 
-	authorizationHeader := context.GetHeader("Authorization")
-	payload, httpStatus, err := middlewares.AuthGetPayloadFromAuthorization(authorizationHeader, config, adminConfig)
-	if err != nil {
-		log.Println("Failed to get payload from Authorization token. Error: " + err.Error())
-		context.JSON(httpStatus, gin.H{"error": err.Error()})
-		context.Abort()
-		return
-	}
-
-	_, err = modules.PlexAuthValidateToken(payload.AuthToken, config.ClientKey, config.WrapperrVersion)
-	if err != nil {
-		log.Println("Could not validate Plex Auth login. Error: " + err.Error())
-		context.JSON(http.StatusInternalServerError, gin.H{"error": "Could not validate Plex Auth login."})
-		context.Abort()
+	if _, ok := requirePlexMember(context, config, adminConfig); !ok {
 		return
 	}
 
@@ -175,28 +161,12 @@ func ApiGetUserShareLink(context *gin.Context) {
 		return
 	}
 
-	authorizationHeader := context.GetHeader("Authorization")
-	payload, httpStatus, err := middlewares.AuthGetPayloadFromAuthorization(authorizationHeader, config, adminConfig)
-	if err != nil {
-		log.Println("Failed to get payload from Authorization token. Error: " + err.Error())
-		context.JSON(httpStatus, gin.H{"error": err.Error()})
-		context.Abort()
+	plex_object, ok := requirePlexMember(context, config, adminConfig)
+	if !ok {
 		return
 	}
-
-	var user_name string
-	var user_id int
-
-	plex_object, err := modules.PlexAuthValidateToken(payload.AuthToken, config.ClientKey, config.WrapperrVersion)
-	if err != nil {
-		log.Println("Could not validate Plex Auth login. Error: " + err.Error())
-		context.JSON(http.StatusInternalServerError, gin.H{"error": "Could not validate Plex Auth login."})
-		context.Abort()
-		return
-	}
-
-	user_name = plex_object.Username
-	user_id = plex_object.ID
+	user_name := plex_object.Username
+	user_id := plex_object.ID
 
 	share_link_object, err := files.GetLink(strconv.Itoa(user_id))
 	if err != nil {
@@ -291,28 +261,12 @@ func ApiDeleteUserShareLink(context *gin.Context) {
 		return
 	}
 
-	var user_name string
-	var user_id int
-
-	authorizationHeader := context.GetHeader("Authorization")
-	payload, httpStatus, err := middlewares.AuthGetPayloadFromAuthorization(authorizationHeader, config, adminConfig)
-	if err != nil {
-		log.Println("Failed to get payload from Authorization token. Error: " + err.Error())
-		context.JSON(httpStatus, gin.H{"error": err.Error()})
-		context.Abort()
+	plex_object, ok := requirePlexMember(context, config, adminConfig)
+	if !ok {
 		return
 	}
-
-	plex_object, err := modules.PlexAuthValidateToken(payload.AuthToken, config.ClientKey, config.WrapperrVersion)
-	if err != nil {
-		log.Println("Could not validate Plex Auth login. Error: " + err.Error())
-		context.JSON(http.StatusInternalServerError, gin.H{"error": "Could not validate Plex Auth login."})
-		context.Abort()
-		return
-	}
-
-	user_name = plex_object.Username
-	user_id = plex_object.ID
+	user_name := plex_object.Username
+	user_id := plex_object.ID
 
 	_, err = files.GetLink(strconv.Itoa(user_id))
 	if err != nil {

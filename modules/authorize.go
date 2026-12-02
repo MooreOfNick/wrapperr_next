@@ -7,7 +7,6 @@ import (
 
 	"github.com/aunefyren/wrapperr/files"
 	"github.com/aunefyren/wrapperr/models"
-	"github.com/aunefyren/wrapperr/utilities"
 
 	"github.com/golang-jwt/jwt/v5"
 )
@@ -78,7 +77,8 @@ func ParseToken(signedToken string, privateKey string) (*models.Payload, error) 
 }
 
 // CreateToken creates a new JWT token used to validate a users session. Valid for three days by default.
-func CreateToken(username string, admin bool, authtoken string) (string, error) {
+// plexID is the Plex account the session belongs to.
+func CreateToken(username string, admin bool, authtoken string, plexID int) (string, error) {
 
 	PrivateKey, err := files.GetPrivateKey()
 	if err != nil {
@@ -89,7 +89,7 @@ func CreateToken(username string, admin bool, authtoken string) (string, error) 
 
 	duration := time.Now().Add(time.Hour * 24 * 3)
 
-	token, _, err := CreateTokenTwo(PrivateKey, username, admin, authtoken, duration)
+	token, _, err := CreateTokenTwo(PrivateKey, username, admin, authtoken, plexID, duration)
 	if err != nil {
 		log.Println("Failed to create session token. Error: ")
 		log.Println(err)
@@ -100,12 +100,12 @@ func CreateToken(username string, admin bool, authtoken string) (string, error) 
 }
 
 // CreateToken creates a new token for a specific username and duration
-func CreateTokenTwo(PrivateKey string, username string, admin bool, authtoken string, duration time.Time) (token string, payload models.Payload, err error) {
+func CreateTokenTwo(PrivateKey string, username string, admin bool, authtoken string, plexID int, duration time.Time) (token string, payload models.Payload, err error) {
 	token = ""
 	payload = models.Payload{}
 	err = nil
 
-	payload, err = NewPayload(username, admin, authtoken, duration)
+	payload, err = NewPayload(username, admin, authtoken, plexID, duration)
 	if err != nil {
 		return token, payload, err
 	}
@@ -114,23 +114,4 @@ func CreateTokenTwo(PrivateKey string, username string, admin bool, authtoken st
 	token, err = tokenUnsigned.SignedString([]byte(PrivateKey))
 
 	return token, payload, err
-}
-
-func ValidateBasicAuth(username string, password string) (err error) {
-	err = nil
-
-	adminConfig, err := files.GetAdminConfig()
-	if err != nil {
-		log.Println("Failed to load admin settings. Error: " + err.Error())
-		return errors.New("Failed to load admin settings.")
-	}
-
-	passwordValidity := utilities.ComparePasswords(adminConfig.AdminPassword, password)
-
-	if username != adminConfig.AdminUsername || !passwordValidity {
-		return errors.New("Non-valid credentials.")
-	}
-
-	return nil
-
 }

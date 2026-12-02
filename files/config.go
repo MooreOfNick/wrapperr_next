@@ -222,7 +222,7 @@ func migrateV3_2_0toV3_3_0(data []byte) ([]byte, error) {
 func GetConfigState() (bool, error) {
 
 	// Check if an admin is configured. Wrapperr must be claimed by an admin to function.
-	admin, _, err := GetAdminState()
+	admin, err := GetAdminState()
 	if err != nil {
 		log.Println("Get config state threw error trying to validate admin state.")
 		return false, err
@@ -539,6 +539,11 @@ func loadConfigFromDisk() (config models.WrapperrConfig, err error) {
 			config.WrapperrCustomize.EnableThemeMusic = config_default.WrapperrCustomize.EnableThemeMusic
 		}
 	}
+
+	// Users always sign in with Plex, and admin access is granted through Plex
+	// sign-in by the server owner. The older options are no longer honoured.
+	config.PlexAuth = true
+	config.BasicAuth = false
 
 	// Update the Wrapperr version the config file is created for
 	if config.WrapperrVersion != wrapperr_version_parameter {

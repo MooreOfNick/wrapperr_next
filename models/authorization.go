@@ -34,6 +34,7 @@ type Payload struct {
 	Username  string    `json:"username"`
 	Admin     bool      `json:"admin"`
 	AuthToken string    `json:"authtoken"`
+	PlexID    int       `json:"plex_id"`
 }
 
 type JWTMaker struct {
