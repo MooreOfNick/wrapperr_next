@@ -35,7 +35,7 @@ function wrapped_link_actions(hash) {
             }
 
             if(result.error) {
-                document.getElementById('stats').innerHTML = '<p>' + result.error + '</p><img id="bored_image" src="assets/img/bored.svg" style="width: 10em; height: 10em; display:block; margin: 1em auto;">';
+                document.getElementById('stats').innerHTML = '<p>' + result.error + '</p><img id="bored_image" src="assets/img/bored.svg" alt="" style="width: 10em; display:block; margin: 1em auto 0;">';
             } else {
                 results = result.content.data;
                 functions = result.content.functions;
@@ -341,7 +341,6 @@ function apply_version_result_settings(result, options) {
     if(winter_theme) {
         document.getElementById('snowflakes').style.display = "block";
         document.getElementById('snowflakes2').style.display = "block";
-        document.getElementById('background_image').style.backgroundImage = "url('assets/winter.webp')";
     }
 }
 
@@ -539,15 +538,15 @@ function wrapperr_search_function(searchTitle) {
         html += '<input type="text" class="form-control" id="plex_identity" value="" autocomplete="on" required />';
     html += '</div>';
 
-    html += '<div class="form-group" id="search_wrapped_button">';
-        html += '<button class="form-control btn" name="search_wrapped_button" id="search_wrapped_button" style="opacity: 1;" onclick="search_wrapperr_no_auth()">';
+    html += '<div class="form-group">';
+        html += '<button class="btn btn-primary" name="search_wrapped_button" id="search_wrapped_button" style="opacity: 1;" onclick="search_wrapperr_no_auth()">';
             html += '<img src="assets/done.svg" class="btn_logo">';
             html += '<p2 id="search_wrapped_button_text">Unwrap</p2>';
         html += '</button>';
     html += '</div>';
 
     html += '<div class="form-group" id="sign_out_div" style="display: none;">';
-        html += '<button class="form-control btn" name="plex_signout_button" id="plex_signout_button" onclick="sign_out()">';
+        html += '<button class="btn btn-ghost" name="plex_signout_button" id="plex_signout_button" onclick="sign_out()">';
             html += '<img src="assets/close.svg" class="btn_logo">';
             html += '<p2 id="plex_signout_button_text">Sign Out</p2>';
         html += '</button>';

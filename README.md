@@ -44,6 +44,8 @@ Wrapperr is a website-based application for pulling Plex user statistics within 
 - Poster artwork for top 10 lists and user cards
 - Pre-caching of results before user interaction
 - Shareable links with expiration
+- Full-screen, tap-through "story" presentation with animated slides, poster-tinted highlights and a shareable summary card
+- Theme music: TV show theme songs, movie soundtracks and track previews play alongside the story
 
 <br>
 
@@ -62,6 +64,17 @@ Wrapperr is a website-based application for pulling Plex user statistics within 
 
 ![Image showing the server-wide section of Wrapperr.](https://raw.githubusercontent.com/aunefyren/wrapperr/main/web/assets/img/example_03.PNG?raw=true)
 
+<br>
+
+### Theme music
+When **Enable theme music** is on (Admin → Customization, on by default), the story plays a short piece of music for the titles on screen. The Wrapperr server looks it up, downloads it once into `config/themes`, and serves it itself, so viewers' browsers never contact a third party:
+
+- **TV shows** use Plex's TV theme library (`tvthemes.plexapp.com`), matched by the show's TVDB id from Tautulli.
+- **Movies, music, and shows without a Plex theme** use a 30-second preview from the iTunes Search API (`itunes.apple.com`).
+
+The Wrapperr server needs outbound HTTPS access to those hosts. Titles without a match simply play no music.
+
+<br>
 <br>
 
 ## Explanation - How does it work?

@@ -402,6 +402,7 @@ func CreateConfigFile() error {
 	config.WrappedDynamicDays = 0
 	config.WrapperrCustomize.StatsTopListLength = 10
 	config.WrapperrCustomize.ObfuscateOtherUsers = "obfuscate"
+	config.WrapperrCustomize.EnableThemeMusic = true
 	config.WrapperrCustomize.StatsOrderByDuration = true
 	config.WrapperrCustomize.StatsOrderByPlays = true
 	config.WrapperrCustomize.GetUserMovieStats = true
@@ -526,6 +527,17 @@ func loadConfigFromDisk() (config models.WrapperrConfig, err error) {
 	if err = json.Unmarshal(defaultFile, &config_default); err != nil {
 		log.Println("Get config file threw error trying to parse the template file. Error: " + err.Error())
 		return config, errors.New("Get config file threw error trying to parse the template file.")
+	}
+
+	// Theme music was added after many configs were written. A config that has
+	// never stored the option gets the default (on) instead of Go's false.
+	var rawCustomize struct {
+		WrapperrCustomize map[string]json.RawMessage `json:"wrapperr_customize"`
+	}
+	if json.Unmarshal(file, &rawCustomize) == nil {
+		if _, ok := rawCustomize.WrapperrCustomize["enable_theme_music"]; !ok {
+			config.WrapperrCustomize.EnableThemeMusic = config_default.WrapperrCustomize.EnableThemeMusic
+		}
 	}
 
 	// Update the Wrapperr version the config file is created for

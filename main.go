@@ -156,6 +156,8 @@ func initRouter(config models.WrapperrConfig) *gin.Engine {
 			open.POST("/login/plex-auth", routes.ApiLoginPlexAuth)
 			open.GET("/get/poster/:serverHash/:filename", routes.ApiGetPoster)
 			open.POST("/download/poster", routes.ApiDownloadPoster)
+			open.GET("/get/theme", routes.ApiGetTheme)
+			open.GET("/get/theme-audio/:filename", routes.ApiGetThemeAudio)
 
 			// admin pages
 			open.POST("/login/admin", routes.ApiLogInAdmin)

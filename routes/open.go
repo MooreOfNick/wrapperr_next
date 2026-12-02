@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -654,4 +655,80 @@ func ApiDownloadPoster(context *gin.Context) {
 
 	// Return success immediately (download happens in background)
 	context.JSON(http.StatusAccepted, gin.H{"message": "Poster download queued"})
+}
+
+var validThemeKinds = map[string]bool{"movie": true, "show": true, "track": true, "artist": true, "album": true}
+
+// ApiGetTheme resolves a short piece of music (theme song, soundtrack or track
+// preview) for a title shown in the wrapped story. The audio is cached on the
+// server and served by ApiGetThemeAudio, so viewers never contact third parties.
+func ApiGetTheme(context *gin.Context) {
+	config, err := files.GetConfig()
+	if err != nil {
+		context.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load config"})
+		return
+	}
+	if !config.WrapperrCustomize.EnableThemeMusic {
+		context.JSON(http.StatusForbidden, gin.H{"error": "Theme music is disabled"})
+		return
+	}
+
+	kind := context.Query("kind")
+	title := strings.TrimSpace(context.Query("title"))
+	artist := strings.TrimSpace(context.Query("artist"))
+	serverHash := context.Query("server_hash")
+
+	if !validThemeKinds[kind] || len(title) > 200 || len(artist) > 200 || (title == "" && artist == "") {
+		context.JSON(http.StatusBadRequest, gin.H{"error": "Invalid theme request"})
+		return
+	}
+	if serverHash != "" && !validServerHash.MatchString(serverHash) {
+		context.JSON(http.StatusBadRequest, gin.H{"error": "Invalid theme request"})
+		return
+	}
+
+	year, _ := strconv.Atoi(context.Query("year"))
+	ratingKey, _ := strconv.Atoi(context.Query("rating_key"))
+
+	result, err := modules.ResolveTheme(modules.ThemeRequest{
+		Kind:       kind,
+		Title:      title,
+		Artist:     artist,
+		Year:       year,
+		ServerHash: serverHash,
+		RatingKey:  ratingKey,
+	}, config.TautulliConfig)
+	if errors.Is(err, modules.ErrThemeRateLimited) {
+		context.JSON(http.StatusTooManyRequests, gin.H{"error": err.Error()})
+		return
+	} else if err != nil {
+		context.JSON(http.StatusInternalServerError, gin.H{"error": "Theme lookup failed"})
+		return
+	}
+
+	context.Header("Cache-Control", "public, max-age=3600")
+	context.JSON(http.StatusOK, gin.H{"data": result})
+}
+
+// ApiGetThemeAudio serves a cached theme file.
+func ApiGetThemeAudio(context *gin.Context) {
+	filename := context.Param("filename")
+	if !modules.ValidThemeFile.MatchString(filename) {
+		context.JSON(http.StatusBadRequest, gin.H{"error": "Invalid theme file"})
+		return
+	}
+
+	path := modules.ThemeFilePath(filename)
+	if _, err := os.Stat(path); err != nil {
+		context.JSON(http.StatusNotFound, gin.H{"error": "Theme not found"})
+		return
+	}
+
+	if strings.HasSuffix(filename, ".mp3") {
+		context.Header("Content-Type", "audio/mpeg")
+	} else {
+		context.Header("Content-Type", "audio/mp4")
+	}
+	context.Header("Cache-Control", "public, max-age=604800")
+	context.File(path)
 }
