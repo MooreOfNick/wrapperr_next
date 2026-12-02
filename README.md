@@ -46,6 +46,7 @@ Wrapperr is a website-based application for pulling Plex user statistics within 
 - Shareable links with expiration
 - Full-screen, tap-through "story" presentation with animated slides, poster-tinted highlights and a shareable summary card
 - Theme music: TV show theme songs, movie soundtracks and track previews play alongside the story
+- Share as image: story-sized cards (summary, minutes, #1 titles, viewing age) made in the browser for posting to social media, with no link or sign-in needed
 
 <br>
 
@@ -164,6 +165,7 @@ Everyone signs in with Plex. There are no Wrapperr passwords.
 - **Users** are let in only if their Plex account has access to the Plex server behind your Tautulli connection(s). Wrapperr asks plex.tv which servers the account can reach and compares them with your server's machine identifier (read from Tautulli). This is checked again whenever they load their wrap or manage share links (results are cached for up to 5 minutes), so removing someone from your Plex server locks them out within minutes. Users only ever see their own statistics.
 - **The admin** is the Plex account that **owns** that Plex server. During first-time setup, before Tautulli is configured, the first Plex account to sign in on `/admin` claims the admin pages; once Tautulli is configured only the server owner is accepted. If Tautulli is temporarily unreachable, the last recorded admin account can still sign in to fix the settings.
 - **Upgrading from password-based admin login:** existing admin sessions stop working. Sign in on `/admin` with your Plex owner account once, and Wrapperr records it as admin. Until then, the front page reports that Wrapperr isn't set up yet.
+- **Share as image** lets users post their wrap as a picture (made in their browser, never uploaded), so nobody else needs to sign in or open a link.
 - **Share links** still work for anyone who has the link, for 7 days. Turn off `Create share links` in the settings if you don't want wraps to be viewable outside your server.
 
 <br>

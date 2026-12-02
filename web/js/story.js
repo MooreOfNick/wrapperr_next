@@ -28,6 +28,15 @@
             .replace(/'/g, '&#39;');
     }
 
+    // Parse a computed CSS colour ("rgb(...)", "rgba(...)" or "color(srgb ...)") into [r, g, b].
+    function parseColor(value) {
+        var m = /color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/.exec(value || '');
+        if (m) { return [m[1], m[2], m[3]].map(function (v) { return Math.round(parseFloat(v) * 255); }); }
+        m = /rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/.exec(value || '');
+        if (m) { return [m[1], m[2], m[3]].map(function (v) { return Math.round(parseFloat(v)); }); }
+        return [255, 255, 255];
+    }
+
     function hl(value) { return '<span class="hl">' + esc(value) + '</span>'; }
 
     // Replace {placeholders} with highlighted values, then the standard ones.
@@ -79,6 +88,22 @@
     }
 
     function ok(section) { return section && !section.error && section.data; }
+
+    // --- Share-card helpers (see share_card.js) ---------------------------
+
+    function posterUrl(entry) {
+        return hasPoster(entry) ? api_url + 'get/poster/' + entry.tautulli_server_hash + '/' + entry.rating_key + '.jpg' : null;
+    }
+
+    function plainText(html) {
+        var div = document.createElement('div');
+        div.innerHTML = html;
+        return div.textContent.replace(/\s+/g, ' ').trim();
+    }
+
+    function cardBase(kind) {
+        return { kind: kind, app: application_name, year: currentYear(), user: userName() };
+    }
 
     // ------------------------------------------------------------------
     // Entry descriptions by kind
@@ -242,7 +267,19 @@
             '<div class="split-bar rv"' + delay(0.8) + '>' + bar + '</div>' +
             '<div class="legend rv"' + delay(1.1) + '>' + legend + '</div>';
 
-        return { id: 'total', duration: 8000, html: section('ember', '', bg(), content) };
+        var share = function () {
+            var spec = cardBase('minutes');
+            spec.minutes = number_with_spaces(minutesOf(total));
+            spec.unit = 'minutes of watching & listening';
+            spec.line = days >= 1 ? 'That\'s about ' + (Math.round(days * 10) / 10) + ' ' + (days >= 2 ? functions.wrapperr_day_plural : functions.wrapperr_day) + ' of non-stop ' + application_name + '.' : '';
+            spec.parts = [];
+            parts.forEach(function (p, i) {
+                if (p.seconds > 0) { spec.parts.push({ label: p.label, value: compactTime(p.seconds), fraction: p.seconds / total, color: colors[i] }); }
+            });
+            return spec;
+        };
+
+        return { id: 'total', duration: 8000, share: share, html: section('ember', '', bg(), content) };
     }
 
     function noneSlide(theme, title, subtitle, subsub, glyphName) {
@@ -300,8 +337,22 @@
             (o.sub ? '<p class="fine rv"' + delay(0.85) + '>' + o.sub + '</p>' : '') +
             '<div class="meta-row rv"' + delay(1) + '>' + meta + '</div>';
 
+        var share = function () {
+            var spec = cardBase('hero');
+            var noun = { movie: 'movie', show: 'show', artist: 'artist' }[kind] || kind;
+            spec.kicker = 'My #1 ' + noun + ' of ' + currentYear();
+            spec.title = title;
+            spec.round = kind === 'artist';
+            spec.posterUrl = (kind === 'movie' || kind === 'show') ? posterUrl(entry) : null;
+            spec.sub = kind === 'movie' && entry.year ? String(entry.year) : '';
+            spec.meta = [];
+            if (entry.plays) { spec.meta.push(play_plays(entry.plays)); }
+            if (entry.duration) { spec.meta.push(compactTime(entry.duration)); }
+            return spec;
+        };
+
         return {
-            duration: 9000, audio: o.audio, tint: !!backdrop,
+            duration: 9000, audio: o.audio, tint: !!backdrop, share: share,
             html: section(o.theme, 'center tinted', bg(backdrop), content)
         };
     }
@@ -376,7 +427,7 @@
     function birthDecadeSlide(data, mediaType, theme) {
         var prefix = 'get_user_' + mediaType + '_stats_birth_decade_';
         var s = function (k) { return functions[prefix + k] || ''; };
-        var content;
+        var content, share = null;
 
         if (data && !data.error) {
             var title, sub, age = hl(data.estimated_age);
@@ -396,27 +447,51 @@
                 '<div class="mega rv-pop"' + delay(0.25) + '>' + countUp(data.estimated_age, { plain: true }) + '</div>' +
                 '<h2 class="display sm rv"' + delay(0.55) + '>' + title + '</h2>' +
                 '<p class="lede rv"' + delay(0.8) + '>' + sub + '</p>' + histogram(data, s('chart_legend'));
+
+            var shareTitle = title, shareSub = sub;
+            share = function () {
+                var spec = cardBase('age');
+                spec.kicker = mediaType === 'movie' ? 'My movie age' : 'My TV age';
+                spec.age = data.estimated_age;
+                spec.line1 = plainText(shareTitle);
+                spec.line2 = plainText(shareSub);
+                var h = histogramData(data);
+                spec.bars = h.bars;
+                spec.axis = h.bars.length ? [String(h.min), s('chart_legend') + ' ' + data.nostalgia_peak_year, String(h.max)] : [];
+                return spec;
+            };
         } else {
             content =
                 '<h2 class="display rv-mask"' + delay(0.1) + '>' + ReplaceStandardStrings(s('title_error')) + '</h2>' +
                 '<p class="lede rv"' + delay(0.5) + '>' + ReplaceStandardStrings(s('subtitle_error')) + '</p>';
         }
-        return { duration: 9000, html: section(theme, '', bg(), content) };
+        return { duration: 9000, share: share, html: section(theme, '', bg(), content) };
+    }
+
+    // Year-by-year bar heights (0..1, log scale) shared by the slide and its card.
+    function histogramData(data) {
+        var dist = data.raw_year_distribution || {};
+        var years = Object.keys(dist).map(Number).sort(function (a, b) { return a - b; });
+        if (!years.length) { return { bars: [] }; }
+        var min = years[0], max = years[years.length - 1];
+        var peak = Math.max.apply(Math, years.map(function (y) { return dist[y]; }));
+        var bars = [];
+        for (var y = min; y <= max; y++) {
+            var v = dist[y] || 0;
+            bars.push({ year: y, value: v, height: v ? Math.log(v + 1) / Math.log(peak + 1) : 0.02, zero: !v, peak: !!v && y === data.nostalgia_peak_year });
+        }
+        return { min: min, max: max, bars: bars };
     }
 
     function histogram(data, legend) {
-        var dist = data.raw_year_distribution || {};
-        var years = Object.keys(dist).map(Number).sort(function (a, b) { return a - b; });
-        if (!years.length) { return ''; }
-        var min = years[0], max = years[years.length - 1];
-        var peak = Math.max.apply(Math, years.map(function (y) { return dist[y]; }));
+        var h = histogramData(data);
+        if (!h.bars.length) { return ''; }
+        var min = h.min, max = h.max;
         var bars = '';
-        for (var y = min; y <= max; y++) {
-            var v = dist[y] || 0;
-            var h = v ? Math.log(v + 1) / Math.log(peak + 1) * 100 : 2;
-            var cls = !v ? 'zero' : (y === data.nostalgia_peak_year ? 'peak' : '');
-            bars += '<i class="' + cls + '" title="' + y + (v ? ': ' + v.toFixed(1) + '%' : '') + '" style="height:' + h.toFixed(1) + '%;--d:' + (1 + (y - min) / Math.max(1, max - min) * 0.9).toFixed(2) + 's"></i>';
-        }
+        h.bars.forEach(function (b) {
+            var cls = b.zero ? 'zero' : (b.peak ? 'peak' : '');
+            bars += '<i class="' + cls + '" title="' + b.year + (b.value ? ': ' + b.value.toFixed(1) + '%' : '') + '" style="height:' + (b.height * 100).toFixed(1) + '%;--d:' + (1 + (b.year - min) / Math.max(1, max - min) * 0.9).toFixed(2) + 's"></i>';
+        });
         return '<div class="rv"' + delay(0.95) + '><div class="histo">' + bars + '</div>' +
             '<div class="histo-axis"><span>' + min + '</span><span style="color:var(--accent)">● ' + esc(legend) + ' ' + esc(data.nostalgia_peak_year) + '</span><span>' + max + '</span></div></div>';
     }
@@ -654,27 +729,40 @@
         var cols = [];
         var art = '';
         var big = [];
+        var spec = cardBase('summary');
+        spec.art = [];
+        spec.columns = [];
+        spec.stats = [];
         var addCol = function (title, items, kind) {
             if (!items || !items.length) { return; }
             cols.push('<div><h4>' + esc(title) + '</h4><ol>' + items.slice(0, 5).map(function (e) { return '<li>' + esc(entryTitle(e, kind)) + '</li>'; }).join('') + '</ol></div>');
+            spec.columns.push({ heading: plainText(ReplaceStandardStrings(title)), items: items.slice(0, 5).map(function (e) { return entryTitle(e, kind); }) });
         };
-        var addArt = function (entry) {
+        var addArt = function (entry, kind) {
+            if (!entry) { return; }
             if (hasPoster(entry)) { art += poster(entry, ''); }
+            spec.art.push({ title: entryTitle(entry, kind), url: posterUrl(entry) });
         };
 
         var movies = summaryData.movies, shows = summaryData.shows, artists = summaryData.artists;
-        if (movies) { addCol(functions.get_user_movie_stats_top_movie_plural, movies.items, 'movie'); addArt(movies.items[0]); }
-        if (shows) { addCol(functions.get_user_show_stats_top_show_plural, shows.items, 'show'); addArt(shows.items[0]); }
+        if (movies) { addCol(functions.get_user_movie_stats_top_movie_plural, movies.items, 'movie'); addArt(movies.items[0], 'movie'); }
+        if (shows) { addCol(functions.get_user_show_stats_top_show_plural, shows.items, 'show'); addArt(shows.items[0], 'show'); }
         if (cols.length < 2 && artists) { addCol(functions.get_user_music_stats_top_artist_plural, artists.items, 'artist'); }
         if (!cols.length) { return null; }
 
         if (summaryData.totalSeconds > 0) {
             big.push('<div><h4>Minutes</h4><div class="summary-big">' + esc(number_with_spaces(minutesOf(summaryData.totalSeconds))) + '</div></div>');
+            spec.minutes = number_with_spaces(minutesOf(summaryData.totalSeconds));
         }
         if (artists && artists.items[0] && cols.length >= 2) {
             big.push('<div><h4>Top artist</h4><div class="summary-big" style="font-size:1.15em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(artists.items[0].grandparent_title) + '</div></div>');
-        } else if (summaryData.age) {
-            big.push('<div><h4>Viewing age</h4><div class="summary-big">' + esc(summaryData.age) + '</div></div>');
+            spec.stats.push({ label: 'Top artist', value: artists.items[0].grandparent_title });
+        }
+        if (summaryData.age) {
+            if (!(artists && artists.items[0] && cols.length >= 2)) {
+                big.push('<div><h4>Viewing age</h4><div class="summary-big">' + esc(summaryData.age) + '</div></div>');
+            }
+            spec.stats.push({ label: 'Viewing age', value: String(summaryData.age) });
         }
 
         var card =
@@ -684,9 +772,9 @@
             '<div class="summary-cols">' + cols.join('') + '</div>' +
             (big.length ? '<div class="summary-cols">' + big.join('') + '</div>' : '') +
             '<div class="summary-foot"><span>' + esc(application_name) + '</span><span>' + esc(results.date || '') + '</span></div></div>' +
-            '<p class="hint rv" style="text-align:center;--d:1s">Screenshot this card to share it ✨</p>';
+            '<div class="rv" data-interactive style="--d:1s;display:flex;justify-content:center"><button class="btn btn-primary share-cta" data-action="share">' + ICONS.share + ' Share as image</button></div>';
 
-        return { id: 'summary', duration: 0, audio: defaultAudio, html: section('violet', '', bg(), card) };
+        return { id: 'summary', duration: 0, audio: defaultAudio, share: function () { return spec; }, html: section('violet', '', bg(), card) };
     }
 
     function outroSlide(defaultAudio) {
@@ -923,6 +1011,7 @@
         pause: '<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>',
         play: '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>',
         close: '<svg viewBox="0 0 24 24"><path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19l5.6-5.6 5.6 5.6 1.4-1.4-5.6-5.6z"/></svg>',
+        share: '<svg viewBox="0 0 24 24"><path d="M16 5l-1.4 1.4L13 4.8V15h-2V4.8L9.4 6.4 8 5l4-4 4 4zM20 10v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2h3v2H6v11h12V10h-3V8h3a2 2 0 0 1 2 2z"/></svg>',
         prev: '<svg viewBox="0 0 24 24"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg>',
         next: '<svg viewBox="0 0 24 24"><path d="M8.6 16.6 10 18l6-6-6-6-1.4 1.4 4.6 4.6z"/></svg>',
         clock: '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm.5-13H11v6l5.2 3.2.8-1.3-4.5-2.7z"/></svg>'
@@ -961,11 +1050,23 @@
                 '<div class="story-top"><div class="story-brand">' + esc(application_name) + '<small>' + esc(currentYear()) + '</small></div>' +
                 '<div class="story-controls">' +
                 '<button class="icon-btn" data-action="mute" aria-label="Mute"' + (functions.enable_theme_music ? '' : ' hidden') + '></button>' +
+                '<button class="icon-btn" data-action="share" aria-label="Share as image" hidden>' + ICONS.share + '</button>' +
                 '<button class="icon-btn" data-action="pause" aria-label="Pause">' + ICONS.pause + '</button>' +
                 '<button class="icon-btn" data-action="home" aria-label="Close">' + ICONS.close + '</button>' +
                 '</div></div>' +
                 '<div class="story-slides">' + this.slides.map(function (s) { return s.html; }).join('') + '</div>' +
                 '<button class="now-playing" data-action="mute" aria-label="Toggle sound"><span class="eq"><i></i><i></i><i></i><i></i></span><span class="np-text"></span></button>' +
+                '<div class="share-sheet" data-interactive hidden role="dialog" aria-label="Share your wrap as an image">' +
+                '<div class="share-panel">' +
+                '<div class="share-preview"><div class="spinner show"></div><img alt="Preview of your shareable wrap image"></div>' +
+                '<div class="share-buttons">' +
+                '<button class="btn btn-primary" data-action="share-native" hidden>' + ICONS.share + ' Share</button>' +
+                '<button class="btn" data-action="share-save" disabled>Save image</button>' +
+                '<button class="btn btn-ghost" data-action="share-copy" hidden>Copy image</button>' +
+                '<button class="btn btn-ghost" data-action="share-close">Close</button>' +
+                '</div>' +
+                '<p class="hint">The image is made on your device. Nothing is uploaded.</p>' +
+                '</div></div>' +
                 '<div class="story-toast" role="status"></div>' +
                 '</div>' +
                 '<button class="story-arrow next" data-action="next" aria-label="Next">' + ICONS.next + '</button>';
@@ -1023,6 +1124,7 @@
             stage.addEventListener('contextmenu', function (e) { if (!interactive(e.target)) { e.preventDefault(); } });
 
             this.root.addEventListener('click', function (e) {
+                if (e.target.classList && e.target.classList.contains('share-sheet')) { self.closeShare(); return; }
                 var actionEl = e.target.closest('[data-action]');
                 if (actionEl) { self.action(actionEl.getAttribute('data-action')); return; }
                 var sortEl = e.target.closest('[data-sort]');
@@ -1031,6 +1133,7 @@
 
             this.onKey = function (e) {
                 if (e.target && /input|textarea/i.test(e.target.tagName)) { return; }
+                if (self.sheetOpen) { if (e.key === 'Escape') { self.closeShare(); } return; }
                 if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); self.next(); }
                 else if (e.key === 'ArrowLeft') { e.preventDefault(); self.prev(); }
                 else if (e.key === 'm' || e.key === 'M') { self.action('mute'); }
@@ -1052,6 +1155,11 @@
                 case 'pause': this.togglePause(); break;
                 case 'replay': this.go(0); break;
                 case 'home': Music.stop(); window.location.href = window.location.href.split('?')[0]; break;
+                case 'share': this.openShare(); break;
+                case 'share-native': this.shareNative(); break;
+                case 'share-save': this.shareSave(); break;
+                case 'share-copy': this.shareCopy(); break;
+                case 'share-close': this.closeShare(); break;
             }
         },
 
@@ -1076,11 +1184,13 @@
         },
 
         next: function () {
+            if (this.sheetOpen) { return; }
             if (!this.started) { Music.unlock(); this.started = true; }
             if (this.index < this.slides.length - 1) { this.go(this.index + 1); }
         },
 
         prev: function () {
+            if (this.sheetOpen) { return; }
             if (this.index > 0) { this.go(this.index - 1); } else { this.go(0); }
         },
 
@@ -1108,6 +1218,7 @@
             el.classList.add('is-active');
             this.updateBars();
             this.syncAmbient(el);
+            this.root.querySelector('.icon-btn[data-action=share]').hidden = !(slide.share && window.WrappedShare);
             this.runCounters(el);
             if (slide.tint && !slide.tinted) { this.tint(el, slide); }
 
@@ -1220,6 +1331,98 @@
             for (var i = from; i < Math.min(this.slides.length, from + count); i++) {
                 if (this.slides[i].audio) { Music.resolve(this.slides[i].audio); }
             }
+        },
+
+        // Read the slide's colours as [r, g, b] for the share card.
+        themeOf: function (el) {
+            var probe = document.createElement('span');
+            el.appendChild(probe);
+            var out = {};
+            ['bg', 'c1', 'c2', 'c3', 'accent', 'tint'].forEach(function (k) {
+                probe.style.color = 'rgb(255, 255, 255)';
+                probe.style.color = 'var(--' + k + ')';
+                out[k] = parseColor(getComputedStyle(probe).color);
+            });
+            probe.parentNode.removeChild(probe);
+            if (!el.style.getPropertyValue('--tint')) { delete out.tint; }
+            return out;
+        },
+
+        openShare: function () {
+            var slide = this.slides[this.index];
+            var el = this.sections[this.index];
+            if (!slide || !slide.share || !window.WrappedShare || this.sheetOpen) { return; }
+            var self = this;
+            var sheet = this.root.querySelector('.share-sheet');
+            var img = sheet.querySelector('.share-preview img');
+            var token = (this.shareToken || 0) + 1;
+            this.shareToken = token;
+
+            this.sheetOpen = true;
+            this.sheetWasPaused = this.paused;
+            if (!this.paused) { this.togglePause(true); }
+            sheet.hidden = false;
+            sheet.querySelector('.spinner').classList.add('show');
+            img.removeAttribute('src');
+            ['share-native', 'share-copy'].forEach(function (a) { sheet.querySelector('[data-action=' + a + ']').hidden = true; });
+            sheet.querySelector('[data-action=share-save]').disabled = true;
+
+            var spec = slide.share();
+            WrappedShare.render(spec, this.themeOf(el)).then(function (blob) {
+                if (token !== self.shareToken || !self.sheetOpen) { return; }
+                var name = (spec.app + '-' + spec.year + '-wrapped').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.png';
+                self.shareBlob = blob;
+                self.shareFile = new File([blob], name, { type: 'image/png' });
+                self.shareText = 'My ' + spec.year + ' Wrapped';
+                if (self.shareURL) { URL.revokeObjectURL(self.shareURL); }
+                self.shareURL = URL.createObjectURL(blob);
+                img.src = self.shareURL;
+                sheet.querySelector('.spinner').classList.remove('show');
+                sheet.querySelector('[data-action=share-save]').disabled = false;
+                var canNative = navigator.canShare && navigator.share && navigator.canShare({ files: [self.shareFile] });
+                sheet.querySelector('[data-action=share-native]').hidden = !canNative;
+                sheet.querySelector('[data-action=share-copy]').hidden = !(window.ClipboardItem && navigator.clipboard && navigator.clipboard.write);
+            }).catch(function () {
+                self.closeShare();
+                self.toast('Could not create the image');
+            });
+        },
+
+        // Runs straight from the button press so the browser treats it as a
+        // user gesture (required by the Web Share API).
+        shareNative: function () {
+            if (!this.shareFile) { return; }
+            var self = this;
+            navigator.share({ files: [this.shareFile], title: this.shareText, text: this.shareText }).catch(function (e) {
+                if (!e || e.name !== 'AbortError') { self.toast('Sharing was not possible. Try Save image.'); }
+            });
+        },
+
+        shareSave: function () {
+            if (!this.shareURL) { return; }
+            var a = document.createElement('a');
+            a.href = this.shareURL;
+            a.download = this.shareFile.name;
+            document.body.appendChild(a);
+            a.click();
+            a.parentNode.removeChild(a);
+            this.toast('Image saved');
+        },
+
+        shareCopy: function () {
+            if (!this.shareBlob) { return; }
+            var self = this;
+            navigator.clipboard.write([new ClipboardItem({ 'image/png': this.shareBlob })])
+                .then(function () { self.toast('Image copied'); })
+                .catch(function () { self.toast('Copying is not allowed here. Try Save image.'); });
+        },
+
+        closeShare: function () {
+            if (!this.sheetOpen) { return; }
+            this.sheetOpen = false;
+            this.shareToken = (this.shareToken || 0) + 1;
+            this.root.querySelector('.share-sheet').hidden = true;
+            if (!this.sheetWasPaused) { this.togglePause(false); }
         },
 
         toast: function (text) {
